@@ -17,13 +17,7 @@ variable "secret_key" {
 }
 
 variable "use_localstack" {
-  description = "Skip AWS credential/metadata validation (true for LocalStack)."
-  type        = bool
-  default     = true
-}
-
-variable "s3_use_path_style" {
-  description = "Use path-style S3 addressing (required by LocalStack)."
+  description = "Use the local emulators. Set to false for a real AWS account."
   type        = bool
   default     = true
 }
@@ -86,4 +80,16 @@ variable "alarm_topic" {
   description = "SNS topic name for pipeline alarms."
   type        = string
   default     = "pipeline-alarms"
+}
+
+variable "alert_email" {
+  description = "Gets the budget alerts. Required with a real AWS account."
+  type        = string
+  default     = ""
+}
+
+variable "budget_usd" {
+  description = "Monthly budget for the whole AWS account."
+  type        = string
+  default     = "10"
 }
