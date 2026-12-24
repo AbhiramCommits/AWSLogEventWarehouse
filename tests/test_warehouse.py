@@ -25,7 +25,7 @@ YESTERDAY = TODAY - timedelta(days=1)
 
 
 def _sk(expr: str) -> int:
-    return duckdb.sql(f"SELECT CAST(hash({expr}) % {SK} AS BIGINT)").fetchone()[0]
+    return duckdb.execute(f"SELECT CAST(hash({expr}) % {SK} AS BIGINT)").fetchone()[0]
 
 
 @pytest.fixture()
