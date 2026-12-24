@@ -10,12 +10,28 @@ terraform {
 
 provider "aws" {
   region                      = var.region
-  access_key                  = var.access_key
-  secret_key                  = var.secret_key
+  access_key                  = var.use_localstack ? var.access_key : null
+  secret_key                  = var.use_localstack ? var.secret_key : null
   skip_credentials_validation = var.use_localstack
   skip_metadata_api_check     = var.use_localstack
   skip_requesting_account_id  = var.use_localstack
-  s3_use_path_style           = var.s3_use_path_style
+  s3_use_path_style           = var.use_localstack
+
+  # LocalStack's free edition has no Glue or Firehose, so moto serves those two.
+  dynamic "endpoints" {
+    for_each = var.use_localstack ? [1] : []
+    content {
+      s3         = "http://localhost:4566"
+      cloudwatch = "http://localhost:4566"
+      logs       = "http://localhost:4566"
+      sns        = "http://localhost:4566"
+      iam        = "http://localhost:4566"
+      sts        = "http://localhost:4566"
+      kinesis    = "http://localhost:4566"
+      glue       = "http://localhost:4567"
+      firehose   = "http://localhost:4567"
+    }
+  }
 
   default_tags {
     tags = {
@@ -85,8 +101,7 @@ resource "aws_iam_role_policy" "firehose_s3" {
 # The Firehose and Glue control planes are LocalStack "pro" features. Locally
 # they are provisioned by boto3 (scripts/bootstrap_local_aws.py) against the
 # moto sidecar, so the Terraform resources are gated behind `use_localstack`.
-# Against real AWS (use_localstack = false, remove localstack_override.tf) they
-# are created here exactly as written.
+# With use_localstack = false they are created here.
 resource "aws_kinesis_firehose_delivery_stream" "raw" {
   count       = var.use_localstack ? 0 : 1
   name        = var.firehose_name
@@ -120,4 +135,32 @@ resource "aws_cloudwatch_log_group" "pipeline" {
 
 resource "aws_sns_topic" "alarms" {
   name = var.alarm_topic
+}
+
+# AWS sends the budget emails itself; they do not go through the SNS topic.
+resource "aws_budgets_budget" "monthly" {
+  count        = var.use_localstack ? 0 : 1
+  name         = "logwarehouse"
+  budget_type  = "COST"
+  limit_amount = var.budget_usd
+  limit_unit   = "USD"
+  time_unit    = "MONTHLY"
+
+  dynamic "notification" {
+    for_each = [50, 100]
+    content {
+      comparison_operator        = "GREATER_THAN"
+      threshold                  = notification.value
+      threshold_type             = "PERCENTAGE"
+      notification_type          = "ACTUAL"
+      subscriber_email_addresses = [var.alert_email]
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition     = var.alert_email != ""
+      error_message = "Set alert_email before creating anything in AWS."
+    }
+  }
 }
