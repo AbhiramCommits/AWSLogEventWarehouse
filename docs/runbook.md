@@ -12,8 +12,8 @@ Operational playbook for the AWSLogEventWarehouse pipeline. Each entry has
   super-linearly (a 200k-event publish drops from ~9k to ~300 rec/s), which
   would push a 1M-event corpus past 25 minutes. The code always talks to the
   genuine AWS APIs via boto3/terraform; only the endpoint changes. On real AWS
-  unset `KINESIS_ENDPOINT_URL`, `GLUE_ENDPOINT_URL` and `FIREHOSE_ENDPOINT_URL`
-  (they fall back to `AWS_ENDPOINT_URL`, then to real AWS).
+  set `AWS_ENDPOINT_URL`, `KINESIS_ENDPOINT_URL`, `GLUE_ENDPOINT_URL` and
+  `FIREHOSE_ENDPOINT_URL` to an empty string. Unset means the emulators.
 - **boto3/botocore are pinned to 1.34.162.** Newer botocore breaks the
   CloudWatch query protocol against both LocalStack and moto
   (`Missing Action in request for query-protocol service`).

@@ -9,6 +9,7 @@ with row counts, timings and the raw-vs-curated compression ratio.
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import shutil
 import time
@@ -18,6 +19,7 @@ from pathlib import Path
 from glue.transform_job import run_transform, spark_session
 from logwarehouse.aws import client
 from logwarehouse.config import Settings, get_settings
+from producers.consumer import SOURCE_RE
 
 
 def _list_keys(s3, bucket: str, prefix: str) -> list[dict]:
@@ -40,19 +42,35 @@ def _clear_prefix(s3, bucket: str, prefix: str) -> int:
     return removed
 
 
+def _only_source(body: bytes, source: str) -> bytes:
+    """Keep one source's lines from a gzipped object that mixes both sources."""
+    kept = []
+    for line in gzip.decompress(body).splitlines(keepends=True):
+        match = SOURCE_RE.search(line)
+        if match and match.group(1).decode() == source:
+            kept.append(line)
+    return gzip.compress(b"".join(kept))
+
+
 def stage_raw(s3, settings: Settings, source: str, dest: Path) -> tuple[int, int, int]:
     """Download a source's raw objects into a flat local directory.
 
     Returns ``(object_count, raw_bytes, distinct_prefixes)``.
     """
     prefix = f"{settings.raw_prefix}/source={source}/"
-    keys = _list_keys(s3, settings.raw_bucket, prefix)
+    # Firehose writes both sources to one prefix, the Python worker to one each.
+    shared = f"{settings.raw_prefix}/firehose/"
+    keys = _list_keys(s3, settings.raw_bucket, prefix) + _list_keys(
+        s3, settings.raw_bucket, shared
+    )
     dest.mkdir(parents=True, exist_ok=True)
     raw_bytes = 0
     prefixes: set[str] = set()
     for i, obj in enumerate(keys):
         key = obj["Key"]
         body = s3.get_object(Bucket=settings.raw_bucket, Key=key)["Body"].read()
+        if key.startswith(shared):
+            body = _only_source(body, source)
         (dest / f"part-{i:05d}-{uuid.uuid4().hex[:6]}.json.gz").write_bytes(body)
         raw_bytes += len(body)
         prefixes.add("/".join(key.split("/")[:-1]))

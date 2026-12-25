@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+import boto3
 import duckdb
 
 from logwarehouse.config import Settings, get_settings
@@ -28,15 +29,19 @@ def connect(settings: Settings | None = None) -> duckdb.DuckDBPyConnection:
     settings.duckdb_path.parent.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect(str(settings.duckdb_path))
     con.execute("INSTALL httpfs; LOAD httpfs;")
-    endpoint = (settings.endpoint_url or "http://localhost:4566").replace("http://", "").replace(
-        "https://", ""
-    )
-    use_ssl = "false" if settings.endpoint_url.startswith("http://") else "true"
-    con.execute(f"SET s3_endpoint='{endpoint}';")
-    con.execute(f"SET s3_use_ssl={use_ssl};")
-    con.execute("SET s3_url_style='path';")
-    con.execute(f"SET s3_access_key_id='{settings.access_key}';")
-    con.execute(f"SET s3_secret_access_key='{settings.secret_key}';")
+    if settings.endpoint_url:
+        endpoint = settings.endpoint_url.replace("http://", "").replace("https://", "")
+        use_ssl = "false" if settings.endpoint_url.startswith("http://") else "true"
+        con.execute(f"SET s3_endpoint='{endpoint}';")
+        con.execute(f"SET s3_use_ssl={use_ssl};")
+        con.execute("SET s3_url_style='path';")
+        con.execute(f"SET s3_access_key_id='{settings.access_key}';")
+        con.execute(f"SET s3_secret_access_key='{settings.secret_key}';")
+    else:  # real AWS: the normal sign-in, which can include a session token
+        creds = boto3.Session().get_credentials().get_frozen_credentials()
+        con.execute(f"SET s3_access_key_id='{creds.access_key}';")
+        con.execute(f"SET s3_secret_access_key='{creds.secret_key}';")
+        con.execute(f"SET s3_session_token='{creds.token or ''}';")
     con.execute(f"SET s3_region='{settings.region}';")
     con.execute("SET TimeZone='UTC';")
     return con

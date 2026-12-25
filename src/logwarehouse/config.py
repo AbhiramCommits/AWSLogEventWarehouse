@@ -1,9 +1,8 @@
 """Centralised, environment-driven settings for the log-event warehouse.
 
 Every value can be overridden with an environment variable so the exact same
-code path runs against LocalStack (defaults) or real AWS (set the bucket/stream
-names and leave ``AWS_ENDPOINT_URL`` pointing at ``https://<service>.<region>.amazonaws.com``
-or unset it entirely).
+code path runs against LocalStack (defaults) or real AWS (set the bucket names
+and set the four endpoint variables to an empty string).
 """
 
 from __future__ import annotations
@@ -18,6 +17,11 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 def _env(name: str, default: str) -> str:
     value = os.environ.get(name)
     return value if value not in (None, "") else default
+
+
+def _env_endpoint(name: str, default: str) -> str:
+    """Like ``_env``, but an empty value means the real AWS endpoint."""
+    return os.environ.get(name, default)
 
 
 def _env_int(name: str, default: int) -> int:
@@ -37,18 +41,18 @@ class Settings:
     """Immutable settings snapshot built from the process environment."""
 
     # AWS endpoint / auth
-    endpoint_url: str = field(default_factory=lambda: _env("AWS_ENDPOINT_URL", "http://localhost:4566"))
+    endpoint_url: str = field(default_factory=lambda: _env_endpoint("AWS_ENDPOINT_URL", "http://localhost:4566"))
     # LocalStack community does not implement the Glue + Firehose control
     # planes (they are "pro" features) and its kinesis-mock backend is far too
     # slow at volume, so a moto sidecar serves those three services locally
     # through the same boto3 API. Point these at real AWS (or set them empty to
     # reuse ``AWS_ENDPOINT_URL``) when running against a real account.
     kinesis_endpoint_url: str = field(
-        default_factory=lambda: _env("KINESIS_ENDPOINT_URL", "http://localhost:4567")
+        default_factory=lambda: _env_endpoint("KINESIS_ENDPOINT_URL", "http://localhost:4567")
     )
-    glue_endpoint_url: str = field(default_factory=lambda: _env("GLUE_ENDPOINT_URL", "http://localhost:4567"))
+    glue_endpoint_url: str = field(default_factory=lambda: _env_endpoint("GLUE_ENDPOINT_URL", "http://localhost:4567"))
     firehose_endpoint_url: str = field(
-        default_factory=lambda: _env("FIREHOSE_ENDPOINT_URL", "http://localhost:4567")
+        default_factory=lambda: _env_endpoint("FIREHOSE_ENDPOINT_URL", "http://localhost:4567")
     )
     region: str = field(default_factory=lambda: _env("AWS_REGION", "us-east-1"))
     access_key: str = field(default_factory=lambda: _env("AWS_ACCESS_KEY_ID", "test"))

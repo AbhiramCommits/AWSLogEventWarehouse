@@ -7,8 +7,8 @@ The scenario is a **stalled producer + error spike**:
 * one service starts returning 5xx, so the error rate spikes;
 * malformed records surge, so the quarantine rate spikes.
 
-The degraded metric values are published to CloudWatch; the alarms genuinely
-transition to ``ALARM`` and the resulting states are captured in
+The script sends these bad metric values to CloudWatch itself; it does not stop a
+real producer. The alarm states that follow are captured in
 ``artifacts/alarm_evidence.json``. ``--restore`` clears the incident.
 """
 

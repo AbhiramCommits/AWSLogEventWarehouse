@@ -87,8 +87,10 @@ def compute_metrics(settings: Settings | None = None) -> dict[str, Any]:
     # Compare like-for-like against the same hour-of-day on prior days to avoid
     # false positives from the diurnal traffic curve.
     same_hour = [c for h, c in complete[:-1] if latest_hour is not None and h.hour == latest_hour.hour]
-    trailing = same_hour if same_hour else [c for _, c in complete[-7:-1]]
-    trailing_avg = sum(trailing) / len(trailing) if trailing else float(events_last_hour)
+    # With less than a day of history there is nothing fair to compare with: the
+    # previous hours would make every quiet night look like a collapse. The
+    # row-count floor still catches a stalled producer.
+    trailing_avg = sum(same_hour) / len(same_hour) if same_hour else float(events_last_hour)
     drop_pct = ((trailing_avg - events_last_hour) / trailing_avg * 100) if trailing_avg else 0.0
 
     transform = _read_report(settings, "transform_report.json")
@@ -155,7 +157,7 @@ def publish_metrics(metrics: dict[str, Any], settings: Settings | None = None) -
     now = datetime.now(UTC)
     data: list[dict[str, Any]] = [
         {"MetricName": "PipelineFreshnessMinutes", "Value": metrics["freshness_minutes"],
-         "Unit": "Minutes", "Timestamp": now},
+         "Unit": "None", "Timestamp": now},
         {"MetricName": "IngestLagP50", "Value": metrics["ingest_lag_p50"],
          "Unit": "Seconds", "Timestamp": now},
         {"MetricName": "IngestLagP95", "Value": metrics["ingest_lag_p95"],

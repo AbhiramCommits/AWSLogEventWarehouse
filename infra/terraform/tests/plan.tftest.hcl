@@ -19,6 +19,10 @@ run "aws_plan_has_a_budget" {
     condition     = aws_budgets_budget.monthly[0].limit_amount == "10" && length(aws_kinesis_firehose_delivery_stream.raw) == 1
     error_message = "A real account needs the budget and Firehose."
   }
+  assert {
+    condition     = aws_kinesis_firehose_delivery_stream.raw[0].extended_s3_configuration[0].processing_configuration[0].processors[0].type == "AppendDelimiterToRecord"
+    error_message = "Firehose must put each record on its own line."
+  }
 }
 
 run "aws_needs_an_alert_address" {

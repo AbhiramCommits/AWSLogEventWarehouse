@@ -54,7 +54,7 @@ def ensure_firehose() -> str:
     stream_arn = f"arn:aws:kinesis:{settings.region}:000000000000:stream/{settings.stream_name}"
     role_arn = f"arn:aws:iam::000000000000:role/{settings.firehose_name}-role"
     bucket_arn = f"arn:aws:s3:::{settings.raw_bucket}"
-    prefix = "raw/events/source=app_log/dt=!{timestamp:yyyy-MM-dd}/hour=!{timestamp:HH}/"
+    prefix = "raw/events/firehose/dt=!{timestamp:yyyy-MM-dd}/hour=!{timestamp:HH}/"
 
     try:
         firehose.create_delivery_stream(
