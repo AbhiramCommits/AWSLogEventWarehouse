@@ -4,29 +4,30 @@ A pipeline for application logs and clickstream events: Kinesis, S3, a PySpark j
 Three SQL queries are timed before and after tuning, and five CloudWatch alarms watch freshness, volume and errors.
 A Streamlit dashboard shows the results.
 
-Environment: everything below ran on one Apple M3 laptop. LocalStack and moto stand in for AWS, local Spark for Glue, and DuckDB for Redshift. Nothing has run in an AWS account yet.
+Environment: one Apple M3 laptop with emulators (LocalStack, moto), plus one run in AWS us-east-1 in December 2026. In both, Spark ran on the laptop instead of Glue, and DuckDB took the place of Redshift.
 
 ```
-generators -> Kinesis -> delivery worker -> S3 raw -> PySpark -> S3 Parquet -> DuckDB -> queries, dashboard
-                                                        |                         |
-                                                        +-> quarantine            +-> CloudWatch metrics -> alarms
+generators -> Kinesis -> Firehose (AWS) or worker (local) -> S3 raw -> PySpark -> S3 Parquet -> DuckDB -> queries, dashboard
+                                                                       |                         |
+                                                                       +-> quarantine            +-> CloudWatch metrics -> alarms
 ```
 
 ## Results
 
-One run with 200,000 generated events:
+One run each with 200,000 generated events:
 
-| Step | Result |
-|---|---|
-| Publish to the emulated Kinesis | 224.6 s, about 890 events/s |
-| Deliver to S3 | 9.9 s, 68 files |
-| Clean and convert in Spark | 21.4 s |
-| Whole pipeline | 267 s |
-| Rows kept | 193,128 |
-| Duplicates removed | 3,919 |
-| Unreadable rows quarantined | 2,018 |
-| Rows without a key dropped | 935 |
-| Size | 76.2 MB of JSON to 20.3 MB of Parquet; the gzipped JSON was 13.8 MB |
+| Step | Emulators | AWS |
+|---|---:|---:|
+| Publish to Kinesis | 224.6 s, 890 events/s | 107.8 s, 1,856 events/s |
+| Deliver to S3 | 9.9 s, Python worker | 52 s after the last event, Firehose |
+| Events that reached S3 | 200,000 | 200,000 |
+| Clean and convert in Spark | 21.4 s | 24.9 s |
+| Rows kept | 193,128 | 192,990 |
+| Duplicates removed | 3,919 | 4,035 |
+| Unreadable rows quarantined | 2,018 | 2,008 |
+| Rows without a key dropped | 935 | 967 |
+
+On AWS, all rows could be queried in Athena 87 seconds after the last event was sent. The hourly error rate query took 0.9 s there. Two shards accept at most 2,000 events/s, so the producer ran close to that limit.
 
 Query times in DuckDB, median of 5 runs on 193,128 rows:
 
@@ -38,9 +39,9 @@ Query times in DuckDB, median of 5 runs on 193,128 rows:
 
 The starting point is a CSV with no tuning at all, so these factors would be smaller against a normal Parquet table. Both versions return the same rows.
 
-When the producer was stopped and errors were raised on purpose, all five alarms went off in LocalStack.
+On AWS, all five alarms were quiet on the real data. After the test script sent bad metric values, all five fired within 57 seconds. The script sets those values itself; it does not stop a real producer.
 
-Sources: [pipeline run](artifacts/pipeline_run.json), [transform](artifacts/transform_report.json), [query benchmark](artifacts/query_benchmark.md), [alarms](artifacts/alarm_evidence.json).
+Sources: [pipeline run](artifacts/pipeline_run.json), [transform](artifacts/transform_report.json), [query benchmark](artifacts/query_benchmark.md), [AWS run](artifacts/aws_run.json).
 
 ![Event volume in the dashboard](docs/img/dashboard_volume.png)
 
@@ -48,10 +49,9 @@ Sources: [pipeline run](artifacts/pipeline_run.json), [transform](artifacts/tran
 
 | Checked | Not checked |
 |---|---|
-| The pipeline on the emulators, in CI | Any AWS service |
-| Row counts match between Parquet and the warehouse, no orphan keys | The Redshift and Athena table definitions |
-| Alarms in LocalStack | Firehose: moto accepted the data but delivered nothing, so a Python worker writes to S3 |
-| The Terraform plan for AWS, with a mocked provider | The QuickSight files |
+| Kinesis, Firehose, S3, the Glue catalog, Athena and CloudWatch alarms on AWS | The Spark job inside Glue |
+| The whole pipeline on the emulators, in CI | The Redshift tables |
+| Row counts match between Parquet, Athena and the warehouse | The QuickSight files |
 
 ## How to run
 
@@ -66,17 +66,17 @@ make dashboard   # http://localhost:8501
 make test
 ```
 
-`scripts/aws_up.sh` creates the resources in the AWS account you are signed in to, with a $10 budget alert. `scripts/aws_down.sh` deletes them. See the [runbook](docs/runbook.md) and the [data model](docs/data_model.md).
+For AWS, `scripts/aws_up.sh` creates the resources with a $10 budget alert, `scripts/aws_check.py` runs and measures the pipeline, and `scripts/aws_down.sh` deletes everything. See the [runbook](docs/runbook.md) and the [data model](docs/data_model.md).
 
 ## Limitations
 
 - The events are generated, and almost every clickstream session has only one event. The funnel query is a speed test; its conversion rates mean nothing.
-- 200,000 events is small. Kinesis speed here is the emulator's speed.
+- 200,000 events is small.
 - DuckDB on one computer says nothing about Redshift's distribution and sort keys.
 
 ## What I learned
 
 - Reading less beats reading faster. The 251× result came from summing the data in advance, not from a better query.
-- An emulator can accept a call and do nothing. Firehose looked healthy in moto until I checked S3 for files.
+- An emulator can accept what AWS does not. The first real run needed five fixes: the code could only reach `localhost`, Firehose joined records without line breaks and filed clickstream events as application logs, CloudWatch has no "Minutes" unit, and the Athena quarantine table expected the wrong file format.
+- An alarm test needs a quiet start. The volume alarm was already firing on healthy data, because it compared midnight with the evening. Its firing later had proved nothing.
 - Parquet was 3.75 times smaller than the plain JSON but larger than the gzipped JSON. Its advantage is skipping columns and days, not size.
-- The switch from emulator to real AWS needs its own test. The Terraform still sent the emulator's fake keys with LocalStack turned off.

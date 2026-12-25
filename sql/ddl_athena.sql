@@ -86,9 +86,9 @@ CREATE EXTERNAL TABLE IF NOT EXISTS logwarehouse.quarantine (
     raw_payload     string,
     reason          string,
     source          string,
-    quarantined_at  timestamp
+    quarantined_at  string
 )
-STORED AS PARQUET
+ROW FORMAT SERDE 'org.openx.data.jsonserde.JsonSerDe'
 LOCATION 's3://<CURATED_BUCKET>/quarantine/';
 
 -- Example: the q1 hourly error-rate query can now run as-is against Athena by

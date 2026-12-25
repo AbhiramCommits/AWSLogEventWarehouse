@@ -44,7 +44,7 @@ def alarm_specs(settings: Settings) -> list[AlarmSpec]:
     return [
         AlarmSpec(
             "logwarehouse-freshness", "PipelineFreshnessMinutes",
-            float(settings.freshness_threshold_minutes), "GreaterThanThreshold", "Minutes",
+            float(settings.freshness_threshold_minutes), "GreaterThanThreshold", "None",  # CloudWatch has no minutes
             "Newest curated event is older than the freshness threshold.",
         ),
         AlarmSpec(

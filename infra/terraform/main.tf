@@ -113,13 +113,26 @@ resource "aws_kinesis_firehose_delivery_stream" "raw" {
   }
 
   extended_s3_configuration {
-    role_arn            = aws_iam_role.firehose.arn
-    bucket_arn          = aws_s3_bucket.raw.arn
-    buffering_size      = var.firehose_buffer_mb
-    buffering_interval  = var.firehose_buffer_seconds
-    compression_format  = "GZIP"
-    prefix              = "raw/events/source=app_log/dt=!{timestamp:yyyy-MM-dd}/hour=!{timestamp:HH}/"
+    role_arn           = aws_iam_role.firehose.arn
+    bucket_arn         = aws_s3_bucket.raw.arn
+    buffering_size     = var.firehose_buffer_mb
+    buffering_interval = var.firehose_buffer_seconds
+    compression_format = "GZIP"
+    # Both sources share this prefix; the transform separates them.
+    prefix              = "raw/events/firehose/dt=!{timestamp:yyyy-MM-dd}/hour=!{timestamp:HH}/"
     error_output_prefix = "raw/errors/!{firehose:error-output-type}/dt=!{timestamp:yyyy-MM-dd}/"
+
+    # Without this, Firehose joins the JSON records with nothing in between.
+    processing_configuration {
+      enabled = true
+      processors {
+        type = "AppendDelimiterToRecord"
+        parameters {
+          parameter_name  = "Delimiter"
+          parameter_value = "\\n"
+        }
+      }
+    }
   }
 }
 

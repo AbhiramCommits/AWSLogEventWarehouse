@@ -1,0 +1,79 @@
+{
+  "date": "2026-12-24",
+  "region": "us-east-1",
+  "shards": 2,
+  "publish": {
+    "events": 200000,
+    "bytes": 76262527,
+    "seconds": 107.8,
+    "events_per_s": 1856
+  },
+  "firehose": {
+    "lines_in_s3": 200000,
+    "objects": 15,
+    "gzip_bytes": 14662970,
+    "error_objects": 0,
+    "last_event_sent_until_last_object_s": 52.2
+  },
+  "transform": {
+    "rows_in": 200000,
+    "rows_out": 192990,
+    "duplicates_removed": 4035,
+    "quarantined_rows": 2008,
+    "null_key_rows": 967,
+    "curated_bytes": 20317898,
+    "curated_files": 8,
+    "seconds": 24.9
+  },
+  "catalog": {
+    "partitions": {
+      "curated_app_log": 2,
+      "curated_clickstream": 2
+    },
+    "seconds": 3.6
+  },
+  "last_event_sent_until_all_rows_in_athena_s": 86.9,
+  "athena": {
+    "rows_from_glue_catalog": 192990,
+    "queries": {
+      "hourly_error_rate_by_service": {
+        "median_ms": 902,
+        "bytes_scanned": 102292
+      },
+      "slowest_routes_p95": {
+        "median_ms": 831,
+        "bytes_scanned": 276491
+      },
+      "one_day_only": {
+        "median_ms": 1082,
+        "bytes_scanned": 0
+      }
+    },
+    "rows_from_ddl_file": 192990,
+    "quarantine_rows": 2008,
+    "billed_bytes": 70000000
+  },
+  "warehouse": {
+    "fact_rows": 192990,
+    "fact_matches_curated": true,
+    "passed": true
+  },
+  "alarms": {
+    "on_real_data": {
+      "logwarehouse-error-rate": "OK",
+      "logwarehouse-freshness": "OK",
+      "logwarehouse-quarantine-rate": "OK",
+      "logwarehouse-rowcount-drop": "OK",
+      "logwarehouse-rowcount-floor": "OK"
+    },
+    "until_all_ok_s": 251.2,
+    "after_bad_values": {
+      "logwarehouse-error-rate": "ALARM",
+      "logwarehouse-freshness": "ALARM",
+      "logwarehouse-quarantine-rate": "ALARM",
+      "logwarehouse-rowcount-drop": "ALARM",
+      "logwarehouse-rowcount-floor": "ALARM"
+    },
+    "until_all_fired_s": 56.5
+  }
+}
