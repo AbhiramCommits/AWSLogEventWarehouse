@@ -63,6 +63,10 @@ jobs:
     name: LocalStack end-to-end
     runs-on: ubuntu-latest
     needs: unit
+    env:
+      # 4,000 events leave some night hours with fewer than the normal floor of 100.
+      # run_pipeline.py --small uses the same value.
+      ROWCOUNT_FLOOR: "1"
     services:
       localstack:
         image: localstack/localstack:3.7.2
